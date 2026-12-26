@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import type { Locale } from "../../lib/copy";
 import { errorText, local } from "../../lib/workspace-copy";
@@ -44,6 +45,8 @@ type LiveDialer = {
   speaker: boolean;
   error: string;
   keys: readonly string[];
+  review?: ReactNode;
+  notice?: string;
   start: (number: string) => void;
   end: () => void;
   toggleMute: () => void;
@@ -97,6 +100,7 @@ export function PhoneDialer({
   const isMuted = live?.muted ?? false;
   const isSpeaker = live?.speaker ?? false;
   const [showKeypad, setShowKeypad] = useState(false);
+  const keypadOpen = showKeypad || Boolean(live?.review);
 
   const endTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -134,7 +138,7 @@ export function PhoneDialer({
 
   const handleDigit = (char: string) => {
     if (live && callState !== "idle") {
-      if (callState === "connected" && showKeypad && live.keys.includes(char))
+      if (callState === "connected" && keypadOpen && live.keys.includes(char))
         live.pressKey(char);
       return;
     }
@@ -441,8 +445,14 @@ export function PhoneDialer({
                 </div>
               </div>
 
+              {live?.review}
+              {live?.notice && (
+                <p className="phone-live-note" role="status">
+                  {live.notice}
+                </p>
+              )}
               {/* In-Call In-Screen Keypad Drawer (if toggled) */}
-              {showKeypad ? (
+              {keypadOpen ? (
                 <div className="phone-incall-keypad">
                   <div className="phone-incall-mini-keys">
                     {dialKeys.map(({ digit }) => (
@@ -463,19 +473,23 @@ export function PhoneDialer({
                   </div>
                   {live && (
                     <p className="phone-live-note">
-                      {t(
-                        "১ দর · ২ মজুত · ৩ অফার",
-                        "1 Prices · 2 Stock · 3 Offers",
-                      )}
+                      {live.review
+                        ? t("* অঙ্ক মুছুন · # নিশ্চিত করুন", "* Erase · # Confirm")
+                        : t(
+                            "১ দর · ২ মজুত · ৩ অফার",
+                            "1 Prices · 2 Stock · 3 Offers",
+                          )}
                     </p>
                   )}
-                  <button
-                    type="button"
-                    className="phone-hide-keypad-btn"
-                    onClick={() => setShowKeypad(false)}
-                  >
-                    {t("কী-প্যাড লুকান", "Hide Keypad")}
-                  </button>
+                  {!live?.review && (
+                    <button
+                      type="button"
+                      className="phone-hide-keypad-btn"
+                      onClick={() => setShowKeypad(false)}
+                    >
+                      {t("কী-প্যাড লুকান", "Hide Keypad")}
+                    </button>
+                  )}
                 </div>
               ) : (
                 /* In-call controls (Mute, Keypad, Speaker) */

@@ -1,5 +1,6 @@
 "use server";
 
+import type { VoiceEntry } from "../../../../lib/pilot-types";
 import { api, ApiError, json } from "../../../../lib/workspace-api";
 
 type Result<T> = { data?: T; error?: string };
@@ -26,12 +27,63 @@ export async function startRealtimeCall() {
 export async function lookupRealtimeCall(
   callId: string,
   name: string,
-  market: string,
+  args: Record<string, unknown>,
 ) {
   return call(() =>
-    api<{ answer_bn: string; markets?: string[] }>(
+    api<Record<string, unknown>>(
       "/v1/voice/live/calls/" + encodeURIComponent(callId) + "/lookup",
-      json({ name, market }),
+      json(
+        name === "get_workspace"
+          ? { name, workspace: args }
+          : {
+              name,
+              market: typeof args.market === "string" ? args.market : "",
+            },
+      ),
+    ),
+  );
+}
+
+export async function stageRealtimeAction(
+  callId: string,
+  phrase: string,
+  args: Record<string, unknown>,
+) {
+  return call(() =>
+    api<{ entry: VoiceEntry; demo_code: string | null }>(
+      "/v1/voice/live/calls/" + encodeURIComponent(callId) + "/stage",
+      json({
+        phrase,
+        action: args.action,
+        record_id: args.record_id,
+        fields: args.fields,
+      }),
+    ),
+  );
+}
+
+export async function confirmRealtimeAction(
+  callId: string,
+  actionId: string,
+  digits: string,
+) {
+  return call(() =>
+    api<VoiceEntry>(
+      "/v1/voice/calls/" + encodeURIComponent(callId) + "/confirm",
+      json({ action_id: actionId, digits }),
+    ),
+  );
+}
+
+export async function cancelRealtimeAction(callId: string, actionId: string) {
+  return call(() =>
+    api<VoiceEntry>(
+      "/v1/voice/calls/" +
+        encodeURIComponent(callId) +
+        "/actions/" +
+        encodeURIComponent(actionId) +
+        "/cancel",
+      { method: "POST" },
     ),
   );
 }

@@ -15834,3 +15834,31 @@ html.light .call-simulator-tag {
     font-size: 0.75rem;
   }
 }
+
+.phone-live-review {
+  display: grid;
+  gap: 0.45rem;
+  max-height: 11rem;
+  overflow: auto;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #676774;
+  border-radius: 0.75rem;
+  color: #f8f8fb;
+  background: #292932;
+  font-size: 0.825rem;
+  line-height: 1.45;
+}
+
+.phone-live-review p {
+  margin: 0;
+}
+
+.phone-live-review output {
+  letter-spacing: 0.25em;
+}
+
+.phone-live-review > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

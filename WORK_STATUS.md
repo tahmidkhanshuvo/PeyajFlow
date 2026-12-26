@@ -2,6 +2,14 @@
 
 Last updated December 26, 2026 (Asia/Dhaka).
 
+## Workspace-aware realtime voice agent (December 26, 2026)
+
+- The 7392 call can query the signed-in demo account's stock, trade, demand, logistics, payment status, inspections, forecasts, alerts, support requests and role-specific operations totals. It uses the existing knowledge library for sourced help.
+- A final caller utterance resolves through the existing deterministic grammar. The call can prepare supported offer, stock, freight and assistance changes. The same keypad confirmation service commits them. The provider receives the review terms only, and microphone capture pauses while the caller enters the code.
+- Chrome with synthesized Bangla speech verified an order lookup, the 320 kg offer read-back, an unchanged offer before confirmation, and a new order after keypad confirmation. The test used the isolated local showcase and the active Gemini Live API.
+- Verification passed for 221 API tests, both intent evaluation datasets, Alembic metadata, 11 web unit tests, the production web build and targeted lint.
+- The separate preview runs on port 3012 with fresh showcase data and the API on port 8122. The branch has no production deployment.
+
 ## Voice-first Bangla call preview (December 26, 2026)
 
 - Added an optional Gemini Live 1 audio conversation for demo accounts. The call screen uses Start, Mute and End controls. The provider receives streaming audio and replies in Bangla, with spoken follow-ups and interruption support.
