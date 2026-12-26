@@ -483,11 +483,9 @@ export function PhoneDialer({
                   <button
                     type="button"
                     className={`phone-incall-tool-btn ${isMuted ? "is-active" : ""}`}
-                    onClick={
-                      live ? live.toggleMute : () => setIsMuted((m) => !m)
-                    }
+                    onClick={live?.toggleMute}
                     aria-pressed={isMuted}
-                    disabled={Boolean(live && callState !== "connected")}
+                    disabled={callState !== "connected"}
                     title={isMuted ? t("আনমিউট", "Unmute") : t("মিউট", "Mute")}
                   >
                     <span className="phone-tool-icon">
@@ -502,7 +500,7 @@ export function PhoneDialer({
                     type="button"
                     className={`phone-incall-tool-btn ${showKeypad ? "is-active" : ""}`}
                     onClick={() => setShowKeypad(true)}
-                    disabled={Boolean(live && callState !== "connected")}
+                    disabled={callState !== "connected"}
                     title={t("কী-প্যাড", "Keypad")}
                   >
                     <span className="phone-tool-icon">
@@ -526,11 +524,9 @@ export function PhoneDialer({
                   <button
                     type="button"
                     className={`phone-incall-tool-btn ${isSpeaker ? "is-active" : ""}`}
-                    onClick={
-                      live ? live.toggleSpeaker : () => setIsSpeaker((s) => !s)
-                    }
+                    onClick={live?.toggleSpeaker}
                     aria-pressed={isSpeaker}
-                    disabled={Boolean(live && callState !== "connected")}
+                    disabled={callState !== "connected"}
                     title={
                       isSpeaker
                         ? t("স্পিকার বন্ধ", "Speaker Off")
