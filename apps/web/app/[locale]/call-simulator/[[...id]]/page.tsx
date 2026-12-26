@@ -6,9 +6,11 @@ import { local } from "../../../../lib/workspace-copy";
 import { BrandLogo } from "../../../../components/brand-logo";
 import { ThemeToggle } from "../../../../components/theme-toggle";
 import { WorkspaceIcon } from "../../../../components/workspace/icon";
+import { RealtimeCall } from "../../../../components/workspace/realtime-call";
 import { PhoneDialer } from "../../../../components/workspace/phone-dialer";
 import { VoiceDesk } from "../../../../components/workspace/voice-desk";
 import { KnowledgePanel } from "../../../../components/workspace/knowledge";
+import { SimulatorPage } from "../../../../components/workspace/simulator";
 import {
   api,
   type Profile,
@@ -33,9 +35,21 @@ export default async function CallSimulatorPage({
   const { locale, id: idSegments = [] } = await params;
   if (!isLocale(locale)) notFound();
 
-  const callId = idSegments[0];
+  const mode = idSegments[0];
+  const callId =
+    mode === "classic" || mode === "live" || mode === "basic"
+      ? undefined
+      : mode;
   const t = (bn: string, en: string) => local(locale, bn, en);
   const alternate = locale === "bn" ? "en" : "bn";
+  const initialTime = new Date().toLocaleTimeString(
+    locale === "bn" ? "bn-BD" : "en-US",
+    {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Dhaka",
+    },
+  );
 
   // Check optional session for authenticated commands during active calls
   const jar = await cookies();
@@ -48,6 +62,17 @@ export default async function CallSimulatorPage({
       actor = null;
     }
   }
+
+  const showRealtime = Boolean(
+    actor?.is_demo &&
+    (mode === "live" ||
+      (!mode &&
+        (
+          await api<{ enabled: boolean }>("/v1/voice/live/availability").catch(
+            () => null,
+          )
+        )?.enabled)),
+  );
 
   return (
     <div className="call-simulator-shell">
@@ -88,7 +113,7 @@ export default async function CallSimulatorPage({
 
           <Link
             className="work-lang-pill"
-            href={`/${alternate}/call-simulator${callId ? `/${callId}` : ""}`}
+            href={`/${alternate}/call-simulator${mode ? `/${mode}` : ""}`}
             lang={alternate}
           >
             {local(locale, "English", "বাংলা")}
@@ -98,17 +123,21 @@ export default async function CallSimulatorPage({
 
       {/* Main Simulator Stage */}
       <main className="call-simulator-main">
-        {callId && actor ? (
+        {mode === "basic" && actor && actor.is_demo ? (
+          <SimulatorPage
+            locale={locale}
+            actor={actor}
+            base={`/${locale}/workspace`}
+          />
+        ) : showRealtime ? (
+          <div className="call-simulator-dialer-wrap">
+            <RealtimeCall locale={locale} initialTime={initialTime} />
+          </div>
+        ) : callId && actor ? (
           <VoiceActiveSession locale={locale} callId={callId} actor={actor} />
         ) : (
           <div className="call-simulator-dialer-wrap">
-            <PhoneDialer
-              locale={locale}
-              initialTime={new Date().toLocaleTimeString(
-                locale === "bn" ? "bn-BD" : "en-US",
-                { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" },
-              )}
-            />
+            <PhoneDialer locale={locale} initialTime={initialTime} />
           </div>
         )}
       </main>

@@ -1,12 +1,17 @@
 "use client";
 
-import { useState, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Locale } from "../../lib/copy";
-import { local } from "../../lib/workspace-copy";
+import { errorText, local } from "../../lib/workspace-copy";
 import { WorkspaceIcon } from "./icon";
 import { useRouter } from "next/navigation";
 import { simWorkspaceCallStart } from "../../app/[locale]/workspace/simulator-actions";
-import { errorText } from "../../lib/workspace-copy";
 
 interface DialKey {
   digit: string;
@@ -32,14 +37,30 @@ const dialKeys: DialKey[] = [
   { digit: "#" },
 ];
 
+type LiveDialer = {
+  state: "idle" | "ringing" | "connected";
+  status: string;
+  muted: boolean;
+  speaker: boolean;
+  error: string;
+  keys: readonly string[];
+  start: (number: string) => void;
+  end: () => void;
+  toggleMute: () => void;
+  toggleSpeaker: () => void;
+  pressKey: (digit: string) => void;
+};
+
 export function PhoneDialer({
   locale,
   initialNumber = "7392",
   initialTime = "",
+  live,
 }: {
   locale: Locale;
   initialNumber?: string;
   initialTime?: string;
+  live?: LiveDialer;
 }) {
   const [number, setNumber] = useState(initialNumber);
   const hydrated = useSyncExternalStore(
@@ -67,12 +88,14 @@ export function PhoneDialer({
   const [connectionError, setConnectionError] = useState("");
 
   // In-place calling interface state
-  const [callState, setCallState] = useState<
+  const [simulatedCallState, setCallState] = useState<
     "idle" | "ringing" | "connected" | "ended"
   >("idle");
   const [callSeconds, setCallSeconds] = useState(0);
-  const [isMuted, setIsMuted] = useState(false);
-  const [isSpeaker, setIsSpeaker] = useState(false);
+
+  const callState = live?.state ?? simulatedCallState;
+  const isMuted = live?.muted ?? false;
+  const isSpeaker = live?.speaker ?? false;
   const [showKeypad, setShowKeypad] = useState(false);
 
   const endTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -86,6 +109,16 @@ export function PhoneDialer({
       number: "7392",
       icon: "bot",
     },
+    ...(live
+      ? [
+          {
+            id: "basic",
+            label: t("সাধারণ ফোন: এসএমএস ও মেনু", "Basic phone: SMS and menu"),
+            number: "*7392#",
+            icon: "phone",
+          },
+        ]
+      : []),
   ];
 
   // Format phone number with aesthetic grouping (e.g. 12 34 5678 or 01711 234567)
@@ -100,6 +133,11 @@ export function PhoneDialer({
   };
 
   const handleDigit = (char: string) => {
+    if (live && callState !== "idle") {
+      if (callState === "connected" && showKeypad && live.keys.includes(char))
+        live.pressKey(char);
+      return;
+    }
     setActiveKey(char);
     setTimeout(() => setActiveKey(null), 150);
     setNumber((prev) => {
@@ -131,11 +169,17 @@ export function PhoneDialer({
     : number
       ? t("বহির্গামী কল", "Outbound Call")
       : t("পেঁয়াজফ্লো হটলাইন", "PeyajFlow Hotline");
-  const activeCallerNumber = number || "7392";
+  const activeCallerNumber = number || initialNumber;
 
   // Create the authorized session before opening its command interface.
   const handleStartCall = async () => {
-    if (callState !== "idle") return;
+    if (!hydrated || callState !== "idle") return;
+    setCallSeconds(0);
+    setShowKeypad(false);
+    if (live) {
+      live.start(cleanNum);
+      return;
+    }
     setConnectionError("");
     if (cleanNum !== "7392") {
       setConnectionError(
@@ -160,6 +204,11 @@ export function PhoneDialer({
 
   // End call and return to dialpad
   const handleEndCall = () => {
+    if (live) {
+      live.end();
+      setShowKeypad(false);
+      return;
+    }
     try {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -184,6 +233,12 @@ export function PhoneDialer({
     return `${mins}:${secs}`;
   };
 
+  useEffect(() => {
+    if (callState !== "connected") return;
+    const timer = window.setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [callState]);
+
   // Clean up timers on unmount
   useEffect(() => {
     return () => {
@@ -198,33 +253,34 @@ export function PhoneDialer({
     };
   }, []);
 
-  // Keyboard navigation support
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
 
-      if (/^[0-9*#]$/.test(e.key)) {
-        e.preventDefault();
-        handleDigit(e.key);
-      } else if (e.key === "Backspace") {
-        e.preventDefault();
-        handleBackspace();
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        if (callState === "idle") {
-          handleStartCall();
-        } else {
-          handleEndCall();
-        }
-      } else if (e.key === "Escape" && callState !== "idle") {
-        e.preventDefault();
+    if (/^[0-9*#]$/.test(e.key)) {
+      e.preventDefault();
+      handleDigit(e.key);
+    } else if (e.key === "Backspace" && callState === "idle") {
+      e.preventDefault();
+      handleBackspace();
+    } else if (e.key === "Enter" && !target.closest("button, a")) {
+      e.preventDefault();
+      if (callState === "idle") {
+        handleStartCall();
+      } else {
         handleEndCall();
       }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    } else if (e.key === "Escape" && callState !== "idle") {
+      e.preventDefault();
+      handleEndCall();
+    }
   });
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => onKeyDown(event);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   return (
     <div className="phone-simulation-container">
@@ -269,6 +325,11 @@ export function PhoneDialer({
                   <span className="phone-pulse-dot" />
                   {t("ভয়েস সহকারী ডায়ালার", "Voice Assistant Dialer")}
                 </span>
+                {live?.error && (
+                  <p className="phone-live-note form-error" role="alert">
+                    {live.error}
+                  </p>
+                )}
               </div>
 
               {/* 3x4 Dialpad Grid */}
@@ -369,6 +430,7 @@ export function PhoneDialer({
                     <span className="phone-incall-status is-connected">
                       <span className="phone-live-dot" />
                       {formatDuration(callSeconds)}
+                      {live?.status && <span role="status">{live.status}</span>}
                     </span>
                   )}
                   {callState === "ended" && (
@@ -388,12 +450,25 @@ export function PhoneDialer({
                         key={digit}
                         type="button"
                         className="phone-mini-key"
+                        disabled={Boolean(
+                          live &&
+                          (callState !== "connected" ||
+                            !live.keys.includes(digit)),
+                        )}
                         onClick={() => handleDigit(digit)}
                       >
                         {digit}
                       </button>
                     ))}
                   </div>
+                  {live && (
+                    <p className="phone-live-note">
+                      {t(
+                        "১ দর · ২ মজুত · ৩ অফার",
+                        "1 Prices · 2 Stock · 3 Offers",
+                      )}
+                    </p>
+                  )}
                   <button
                     type="button"
                     className="phone-hide-keypad-btn"
@@ -408,7 +483,9 @@ export function PhoneDialer({
                   <button
                     type="button"
                     className={`phone-incall-tool-btn ${isMuted ? "is-active" : ""}`}
-                    onClick={() => setIsMuted((m) => !m)}
+                    onClick={live?.toggleMute}
+                    aria-pressed={isMuted}
+                    disabled={callState !== "connected"}
                     title={isMuted ? t("আনমিউট", "Unmute") : t("মিউট", "Mute")}
                   >
                     <span className="phone-tool-icon">
@@ -423,6 +500,7 @@ export function PhoneDialer({
                     type="button"
                     className={`phone-incall-tool-btn ${showKeypad ? "is-active" : ""}`}
                     onClick={() => setShowKeypad(true)}
+                    disabled={callState !== "connected"}
                     title={t("কী-প্যাড", "Keypad")}
                   >
                     <span className="phone-tool-icon">
@@ -446,7 +524,9 @@ export function PhoneDialer({
                   <button
                     type="button"
                     className={`phone-incall-tool-btn ${isSpeaker ? "is-active" : ""}`}
-                    onClick={() => setIsSpeaker((s) => !s)}
+                    onClick={live?.toggleSpeaker}
+                    aria-pressed={isSpeaker}
+                    disabled={callState !== "connected"}
                     title={
                       isSpeaker
                         ? t("স্পিকার বন্ধ", "Speaker Off")
@@ -491,6 +571,14 @@ export function PhoneDialer({
           </h3>
         </div>
 
+        {live && (
+          <p className="phone-live-note">
+            {t(
+              "৭৩৯২ নম্বরে বাংলায় কথা বলুন। লাইভ নমুনা কলের অডিও Google Gemini-তে যায়।",
+              "Call 7392 and speak in Bangla. Live sample-call audio goes to Google Gemini.",
+            )}
+          </p>
+        )}
         <div className="phone-side-panel-list">
           {quickNumbers.map((item) => (
             <button

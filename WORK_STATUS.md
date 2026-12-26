@@ -1,6 +1,19 @@
 # PeyajFlow work status
 
-Last updated November 23, 2026 (Asia/Dhaka).
+Last updated December 26, 2026 (Asia/Dhaka).
+
+## Voice-first Bangla call preview (December 26, 2026)
+
+- Added an optional Gemini Live 1 audio conversation for demo accounts. The call screen uses Start, Mute and End controls. The provider receives streaming audio and replies in Bangla, with spoken follow-ups and interruption support.
+- The API holds the free-project key, issues a short-lived interaction token and limits session creation. The model can retrieve sample market prices, stock and open offers. The keypad call handles actions that change records.
+- Local checks passed for web typechecking, web unit tests, ESLint with 13 existing warnings, and Ruff on the edited API modules. The local preview has its own PostgreSQL database, API on port 8121 and web server on port 3011.
+- Chrome streamed two synthesized Bangla questions through the actual free-tier Gemini connection. The price lookup returned the seeded Sujanagar ৳38.50–42.50 range, and the spoken follow-up used the same call to give the December 21 price date. Mute worked and hanging up released the microphone. The WebSocket transport replaced an earlier WebRTC attempt that connected without delivering speech.
+
+
+## Restore the phone dialer around the realtime call (December 26, 2026)
+
+- The existing phone chassis and 12-key dialpad now open the realtime call on 7392. The in-call keypad offers price, stock and offer shortcuts. Speaker controls playback within the call, Mute controls microphone capture, and *7392# opens the basic phone for SMS, menus and keypad confirmations.
+- TypeScript and targeted ESLint passed. Chrome dialed 7392, received a spoken sample-market price and a follow-up, requested stock with in-call key 2, toggled speaker and mute, hung up, and opened the basic phone through *7392#.
 
 ## Merge knowledge controls into main (November 23, 2026)
 

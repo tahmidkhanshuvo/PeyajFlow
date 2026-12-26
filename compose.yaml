@@ -30,6 +30,9 @@ services:
       <<: *api-environment
       APP_ENV: development
       DEMO_MODE: "true"
+      GENAI_LIVE_ENABLED: ${GENAI_LIVE_ENABLED:-false}
+      GEMINI_LIVE_API_KEY: ${GEMINI_LIVE_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       PHOTO_STORAGE: local
       PHOTO_DIR: /var/lib/peyajflow/photos
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}

@@ -208,6 +208,23 @@ const errors: Record<string, [string, string]> = {
     "অফারটি এই মজুতের নয়।",
     "The offer belongs to a different lot.",
   ],
+  voice_live_unavailable: [
+    "লাইভ কল চালু করা যায়নি। একটু পরে আবার চেষ্টা করুন।",
+    "The live call could not connect. Try again in a moment.",
+  ],
+  voice_live_quota: [
+    "বিনা মূল্যের লাইভ কলের সীমা পূর্ণ হয়েছে। পরে আবার চেষ্টা করুন।",
+    "The free live-call quota is exhausted. Try again later.",
+  ],
+  voice_live_mic: [
+    "মাইক্রোফোন চালু করা যায়নি। অনুমতি ও সংযোগ পরীক্ষা করুন।",
+    "The microphone could not start. Check its permission and connection.",
+  ],
+  voice_live_ended: ["লাইভ কল শেষ হয়েছে।", "The live call ended."],
+  voice_live_dial: [
+    "বাংলা কলের জন্য ৭৩৯২, এসএমএস ও মেনুর জন্য *৭৩৯২# ডায়াল করুন।",
+    "Dial 7392 for a Bangla call, or *7392# for SMS and the menu.",
+  ],
   voice_call_expired: [
     "কলের সময় শেষ। নতুন কল শুরু করুন।",
     "The call expired. Start a new call.",
