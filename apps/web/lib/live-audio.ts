@@ -9,7 +9,11 @@ export type LiveEvent = {
   data?: string;
   call_id?: string;
   name?: string;
-  arguments?: { market?: unknown };
+  arguments?: Record<string, unknown>;
+  transcript_id?: string;
+  source?: "user" | "model";
+  transcription_type?: "interim" | "final";
+  text?: string;
 };
 
 export class LiveAudio {

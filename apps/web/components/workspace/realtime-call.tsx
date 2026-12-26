@@ -3,12 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  cancelRealtimeAction,
+  confirmRealtimeAction,
   endRealtimeCall,
   lookupRealtimeCall,
+  stageRealtimeAction,
   startRealtimeCall,
 } from "../../app/[locale]/call-simulator/[[...id]]/live-actions";
 import type { Locale } from "../../lib/copy";
-import { LiveAudio } from "../../lib/live-audio";
+import { LiveAudio, type LiveEvent } from "../../lib/live-audio";
+import type { VoiceEntry } from "../../lib/pilot-types";
 import { errorText, local } from "../../lib/workspace-copy";
 import { PhoneDialer } from "./phone-dialer";
 
@@ -17,10 +21,63 @@ type Connection = {
   callId?: string;
   audio: LiveAudio;
   timeout?: number;
+  pending?: ActionReview;
+  confirming?: boolean;
+  muted: boolean;
 };
 
+type ActionReview = {
+  entry: VoiceEntry;
+  code: string;
+};
+
+type CallerTranscript = {
+  id: string;
+  text: string;
+  finishedAt?: number;
+};
+
+const transcriptLifetime = 10000;
+const confirmationKeys = "123456789*0#".split("");
+
+function updateTranscript(
+  previous: CallerTranscript | undefined,
+  event: LiveEvent,
+): CallerTranscript | undefined {
+  if (
+    !event.event_type?.startsWith("output.transcript.") ||
+    !event.transcript_id ||
+    event.source === "model"
+  )
+    return previous;
+  if (event.source !== "user" && previous?.id !== event.transcript_id)
+    return previous;
+  const current =
+    previous?.id === event.transcript_id
+      ? previous
+      : { id: event.transcript_id, text: "" };
+  if (event.transcription_type === "interim") return current;
+  if (event.event_type === "output.transcript.delta")
+    return {
+      ...current,
+      text: (current.text + (event.text ?? "")).slice(0, 501),
+    };
+  if (event.event_type === "output.transcript.stop")
+    return {
+      ...current,
+      text: (event.text ?? current.text).trim(),
+      finishedAt: Date.now(),
+    };
+  return current;
+}
+
 const MINUTES = 5;
-const toolNames = new Set(["get_market_price", "get_stock", "get_offers"]);
+const toolNames = new Set([
+  "get_market_price",
+  "get_stock",
+  "get_offers",
+  "get_workspace",
+]);
 const keypadRequests: Readonly<Record<string, string>> = {
   "1": "আজকের পেঁয়াজের দর কত?",
   "2": "আমার মজুত কত?",
@@ -46,6 +103,10 @@ export function RealtimeCall({
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState(true);
   const [problem, setProblem] = useState("");
+  const [review, setReview] = useState<ActionReview>();
+  const [digits, setDigits] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [notice, setNotice] = useState("");
   const t = (bn: string, en: string) => local(locale, bn, en);
 
   useEffect(() => {
@@ -64,6 +125,10 @@ export function RealtimeCall({
     setMuted(false);
     setSpeaker(true);
     setProblem(code);
+    setReview(undefined);
+    setDigits("");
+    setConfirming(false);
+    setNotice("");
   }
 
   async function start(number: string) {
@@ -78,7 +143,7 @@ export function RealtimeCall({
     }
     let connection: Connection;
     try {
-      connection = { audio: new LiveAudio() };
+      connection = { audio: new LiveAudio(), muted: false };
     } catch {
       setProblem("voice_live_unavailable");
       return;
@@ -107,6 +172,30 @@ export function RealtimeCall({
       const session = issued.data;
       connection.callId = session.call_id;
       const answered = new Set<string>();
+      let transcript: CallerTranscript | undefined;
+      let finishTranscript: (() => void) | undefined;
+      let staging = false;
+      const awaitTranscript = async () => {
+        if (!transcript?.finishedAt) {
+          await new Promise<void>((resolve) => {
+            const timer = window.setTimeout(() => {
+              finishTranscript = undefined;
+              resolve();
+            }, 2500);
+            finishTranscript = () => {
+              window.clearTimeout(timer);
+              finishTranscript = undefined;
+              resolve();
+            };
+          });
+        }
+        const utterance = transcript;
+        transcript = undefined;
+        return utterance?.finishedAt &&
+          Date.now() - utterance.finishedAt < transcriptLifetime
+          ? utterance.text
+          : "";
+      };
       const send = (event: object) => {
         if (current()) connection.audio.send(event);
       };
@@ -117,6 +206,13 @@ export function RealtimeCall({
         session.auth_token,
         (event) => {
           if (!current()) return;
+          if (event.event_type?.startsWith("output.transcript.")) {
+            if (!connection.pending && !connection.muted) {
+              transcript = updateTranscript(transcript, event);
+              if (transcript?.finishedAt) finishTranscript?.();
+            }
+            return;
+          }
           if (event.event_type === "interaction.connected" && !connected) {
             connected = true;
             window.clearTimeout(connection.timeout);
@@ -150,38 +246,63 @@ export function RealtimeCall({
             const { call_id, name } = event;
             if (answered.has(call_id)) return;
             answered.add(call_id);
-            const market = event.arguments?.market;
-            const task = toolNames.has(name)
-              ? lookupRealtimeCall(
-                  session.call_id,
-                  name,
-                  typeof market === "string" ? market.slice(0, 100) : "",
-                )
-              : Promise.resolve({
-                  data: undefined,
-                  error: "voice_unsupported",
-                });
-            void task
-              .then(({ data, error }) => {
-                send({
-                  event_type: "function_result",
-                  call_id,
-                  name,
-                  is_error: !data,
-                  result: data ?? {
-                    answer_bn: errorText("bn", error ?? "service_unavailable"),
-                  },
-                });
-              })
-              .catch(() => {
-                send({
-                  event_type: "function_result",
-                  call_id,
-                  name,
-                  is_error: true,
-                  result: { answer_bn: errorText("bn", "service_unavailable") },
-                });
+            const respond = (data?: object, error = "service_unavailable") =>
+              send({
+                event_type: "function_result",
+                call_id,
+                name,
+                is_error: !data,
+                result: data ?? { answer_bn: errorText("bn", error) },
               });
+            const args = event.arguments ?? {};
+            if (name === "stage_workspace_action") {
+              if (staging || connection.pending) {
+                respond(undefined, "voice_pending");
+                return;
+              }
+              staging = true;
+              void (async () => {
+                try {
+                  const phrase = await awaitTranscript();
+                  if (!current()) return;
+                  if (!phrase || phrase.length > 100) {
+                    respond(undefined, "voice_live_repeat_action");
+                    return;
+                  }
+                  const { data, error } = await stageRealtimeAction(
+                    session.call_id,
+                    phrase,
+                    args,
+                  );
+                  if (!current()) return;
+                  if (!data?.demo_code || data.entry.state !== "pending") {
+                    respond(undefined, error);
+                    return;
+                  }
+                  const pending = { entry: data.entry, code: data.demo_code };
+                  connection.pending = pending;
+                  setReview(pending);
+                  setNotice("");
+                  setDigits("");
+                  connection.audio.setMuted(true);
+                  // The code is only rendered on the caller's device.
+                  respond({
+                    status: "pending",
+                    answer_bn: data.entry.readback_bn,
+                  });
+                } catch {
+                  respond();
+                } finally {
+                  staging = false;
+                }
+              })();
+            } else if (toolNames.has(name)) {
+              void lookupRealtimeCall(session.call_id, name, args)
+                .then(({ data, error }) => respond(data, error))
+                .catch(() => respond());
+            } else {
+              respond(undefined, "voice_unsupported");
+            }
           } else if (event.event_type === "error") {
             end("voice_live_unavailable");
           } else if (
@@ -212,6 +333,7 @@ export function RealtimeCall({
 
   function toggleMute() {
     if (!active.current) return;
+    active.current.muted = !muted;
     active.current.audio.setMuted(!muted);
     setMuted(!muted);
   }
@@ -222,7 +344,76 @@ export function RealtimeCall({
     setSpeaker(!speaker);
   }
 
+  async function finishAction(cancel = false) {
+    const connection = active.current;
+    const pending = connection?.pending;
+    if (
+      !connection?.callId ||
+      !pending ||
+      connection.confirming ||
+      (!cancel && digits.length !== pending.code.length)
+    )
+      return;
+    connection.confirming = true;
+    setConfirming(true);
+    const submission = cancel
+      ? cancelRealtimeAction(connection.callId, pending.entry.id)
+      : confirmRealtimeAction(connection.callId, pending.entry.id, digits);
+    const { data, error } = await submission.catch(() => ({
+      data: undefined,
+      error: "service_unavailable",
+    }));
+    if (active.current !== connection) return;
+    connection.confirming = false;
+    setConfirming(false);
+    setDigits("");
+    if (
+      error &&
+      !["voice_confirmation_cancelled", "voice_confirmation_expired"].includes(
+        error,
+      )
+    ) {
+      setNotice(errorText(locale, error));
+      return;
+    }
+    connection.pending = undefined;
+    setReview(undefined);
+    connection.audio.setMuted(connection.muted);
+    const success = data?.state === "committed";
+    const text = success
+      ? t("কাজটি সম্পন্ন হয়েছে।", "Action completed.")
+      : cancel && data?.state === "cancelled"
+        ? t("কাজটি বাতিল হয়েছে।", "Action cancelled.")
+        : errorText(
+            locale,
+            error ?? data?.result?.error ?? "invalid_transition",
+          );
+    setNotice(text);
+    connection.audio.send({
+      event_type: "input",
+      content: [
+        {
+          type: "text",
+          text:
+            "The app reports the keypad action state is " +
+            (data?.state ?? "expired_or_cancelled") +
+            ". Briefly tell the caller in Bangla. Do not mention codes.",
+        },
+      ],
+    });
+  }
+
   function pressKey(digit: string) {
+    if (review) {
+      if (confirming) return;
+      if (digit === "#") void finishAction();
+      else if (digit === "*") setDigits((value) => value.slice(0, -1));
+      else
+        setDigits((value) =>
+          value.length < review.code.length ? value + digit : value,
+        );
+      return;
+    }
     const request = keypadRequests[digit];
     if (!request) return;
     active.current?.audio.send({
@@ -258,7 +449,42 @@ export function RealtimeCall({
         muted,
         speaker,
         error: problem ? errorText(locale, problem) : "",
-        keys: Object.keys(keypadRequests),
+        keys: review ? confirmationKeys : Object.keys(keypadRequests),
+        review: review ? (
+          <section
+            className="phone-live-review"
+            aria-label={t("কাজ পর্যালোচনা", "Review action")}
+          >
+            <strong>{t("কী-প্যাডে নিশ্চিত করুন", "Confirm on the keypad")}</strong>
+            <p lang="bn">{review.entry.readback_bn}</p>
+            <p>
+              {t("নমুনা কোড", "Demo code")} <strong>{review.code}</strong>
+            </p>
+            <output aria-label={t("দেওয়া অঙ্ক", "Entered digits")}>
+              {"●".repeat(digits.length)}
+              {"○".repeat(review.code.length - digits.length)}
+            </output>
+            <div>
+              <button
+                className="phone-hide-keypad-btn"
+                type="button"
+                disabled={confirming || digits.length !== review.code.length}
+                onClick={() => void finishAction()}
+              >
+                {t("নিশ্চিত করুন", "Confirm")}
+              </button>
+              <button
+                className="phone-hide-keypad-btn"
+                type="button"
+                disabled={confirming}
+                onClick={() => void finishAction(true)}
+              >
+                {t("বাতিল", "Cancel")}
+              </button>
+            </div>
+          </section>
+        ) : undefined,
+        notice,
         start: (number) => void start(number),
         end: () => end(),
         toggleMute,

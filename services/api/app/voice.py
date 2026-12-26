@@ -618,7 +618,7 @@ def prepare(
             raise HTTPException(422, "invalid_quantity")
         return movement.model_dump(
             mode="json"
-        ), f"{lot['label']} মজুতের পরিবর্তন {kg:.3f} কেজি।"
+        ), f"{lot['label']} মজুতের পরিবর্তন {kg:.3f} কেজি। কারণ: {movement.reason}।"
     if tool == "register":
         require_role(actor, Role.FARMER)
         registration = lots.LotCreate.model_validate(
@@ -630,7 +630,10 @@ def prepare(
         check_spoken(spoken, kg, registration.kg_per_maund)
         return (
             registration.model_dump(mode="json"),
-            f"{registration.label}, {registration.district}, {registration.variety}, {kg:.3f} কেজি নিবন্ধন।",
+            f"{registration.label}, {registration.district}, {registration.variety}, {kg:.3f} কেজি নিবন্ধন। "
+            f"গ্রেড {registration.grade.value}, সংরক্ষণ {registration.storage_type}। "
+            f"ফসল তোলা {registration.harvest_on}, সংরক্ষণ শুরু {registration.stored_on}। "
+            f"বিক্রির জন্য {'তালিকাভুক্ত হবে' if registration.listed else 'তালিকাভুক্ত হবে না'}।",
         )
     if tool == "send_offer":
         require_role(actor, Role.BUYER)
@@ -653,7 +656,8 @@ def prepare(
         return offer.model_dump(mode="json"), (
             f"{candidate['variety']}, {candidate['district']} মজুতের জন্য {offer.quantity_kg:.3f} কেজি, "
             f"প্রতি কেজি {offer.price_bdt_kg:.2f} টাকা, মোট {gross:.2f} টাকা। "
-            f"গন্তব্য {offer.delivery_district}। পরিবহনের দায়িত্ব {'ক্রেতা' if offer.transport == 'buyer' else 'বিক্রেতা'}।"
+            f"গন্তব্য {offer.delivery_district}। পরিবহনের দায়িত্ব {'ক্রেতা' if offer.transport == 'buyer' else 'বিক্রেতা'}। "
+            f"সরবরাহের দিন {offer.delivery_on or 'আলোচনা সাপেক্ষ'}।"
         )
     if tool == "transport":
         body = logistics.RequestInput.model_validate(
@@ -666,7 +670,8 @@ def prepare(
         logistics.eligible_pickup(body.pickup_on, order, offer)
         return (
             body.model_dump(mode="json"),
-            f"{offer['lot_label']}, {offer['quantity_kg']:.3f} কেজি, {offer['delivery_district']}, সংগ্রহ {body.pickup_on}। পরিবহনের দর চাই।",
+            f"{offer['lot_label']}, {offer['quantity_kg']:.3f} কেজি, {offer['delivery_district']}, সংগ্রহ {body.pickup_on}। "
+            f"পরিবহনের দর চাই। বহনের নির্দেশনা: {body.handling}।",
         )
     body = TaskInput.model_validate(params)
     if tool == "inspection" and body.lot_id is None:
@@ -676,10 +681,9 @@ def prepare(
         label = f"{lot['label']}। "
     else:
         label = ""
-    return body.model_dump(mode="json"), label + (
-        "পরিদর্শনের অনুরোধ নথিভুক্ত হবে।"
-        if tool == "inspection"
-        else "সহায়তার অনুরোধ নথিভুক্ত হবে।"
+    task_label = "পরিদর্শন" if tool == "inspection" else "সহায়তা"
+    return body.model_dump(mode="json"), (
+        f"{label}{task_label}র অনুরোধ নথিভুক্ত হবে। বিবরণ: {body.note}।"
     )
 
 

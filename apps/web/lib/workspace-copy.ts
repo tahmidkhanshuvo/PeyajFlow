@@ -208,6 +208,26 @@ const errors: Record<string, [string, string]> = {
     "অফারটি এই মজুতের নয়।",
     "The offer belongs to a different lot.",
   ],
+  voice_live_choose_offer: [
+    "কোন অফারটির উত্তর দিতে চান তা বলুন।",
+    "Specify which active offer you want to answer.",
+  ],
+  voice_live_choose_order: [
+    "কোন অর্ডারের কথা বলছেন তা বলুন।",
+    "Specify which order you mean.",
+  ],
+  voice_live_offer_kg: [
+    "নতুন অফারের পরিমাণ কেজিতে বলুন।",
+    "Say the quantity for a new offer in kilograms.",
+  ],
+  voice_live_loss_only: [
+    "কলে মজুতের ক্ষতি নথিভুক্ত করা যায়। অন্য পরিবর্তন ওয়ার্কস্পেসে করুন।",
+    "The call can record stock loss. Use the workspace for other adjustments.",
+  ],
+  voice_live_repeat_action: [
+    "যে কাজটি করতে চান তা পুরো বাক্যে আবার বলুন।",
+    "Please say the full action again.",
+  ],
   voice_live_unavailable: [
     "লাইভ কল চালু করা যায়নি। একটু পরে আবার চেষ্টা করুন।",
     "The live call could not connect. Try again in a moment.",
