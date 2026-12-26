@@ -32,6 +32,10 @@ services:
         sync: false
       - key: SHOWCASE_ACCESS_KEY
         sync: false
+      - key: GENAI_LIVE_ENABLED
+        sync: false
+      - key: GEMINI_LIVE_API_KEY
+        sync: false
       - key: TELEPHONY_PROVIDER
         value: disabled
       - key: SMS_PROVIDER

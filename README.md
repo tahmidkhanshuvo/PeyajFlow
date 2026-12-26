@@ -65,6 +65,12 @@ Open `http://localhost:3000/bn/workspace` for Bangla or `http://localhost:3000/e
 
 Compose defaults are for local development. Copy the root `.env.example` to `.env` to override ports or PostgreSQL credentials. For custom local passwords, use URL-safe characters because Compose interpolates the password into the connection URL. Copy `apps/web/.env.example` to `apps/web/.env.local` to change the server-side API address when running Next.js on the host. Neither port nor database credentials are needed in the browser.
 
+### Realtime Bangla call preview
+
+Enable `GENAI_LIVE_ENABLED=true` in the root `.env` and set `GEMINI_LIVE_API_KEY` from an unbilled Google AI Studio project. Restart the API with those environment variables. Sign in as a demo account and open `/bn/call-simulator`. Dial 7392 and press the green call button. Ask about market prices, stock or open offers, and follow up in Bangla. The in-call keypad also supports 1 for prices, 2 for stock and 3 for offers. Dial *7392# from the dialer for the basic phone and its keypad confirmation workflow.
+
+The preview streams audio to Gemini Live 1 and retrieves facts from the demo workspace. Google lists free audio usage within its free-tier quotas and may use free-tier inputs to improve its products. Use synthetic data in the preview. Offer changes and other actions use the existing keypad flow, available from the call screen. [Gemini Live 1 pricing](https://aistudio.google.com/docs/models/gemini-live-1#pricing)
+
 ### Run the API on the host
 
 Use an existing local PostgreSQL instance or start PostgreSQL alone with `docker compose up -d db`. In `services/api`, copy `.env.example` to `.env` and adjust the connection URL if needed.

@@ -10751,6 +10751,23 @@ html[data-theme="dark"] .chatbot-text-input:focus {
   cursor: default;
 }
 
+.phone-live-note {
+  margin: 0;
+  color: var(--work-ink, #48484a);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.phone-screen .phone-live-note {
+  color: #d8d8de;
+  text-align: center;
+}
+
+.phone-mini-key:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
 /* Phone Side Panel for Quick Call Numbers (Card Panel) */
 .phone-side-panel {
   display: flex;
